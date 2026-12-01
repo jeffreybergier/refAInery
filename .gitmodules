@@ -1,0 +1,6 @@
+[submodule "refAInery-floor"]
+	path = refAInery-floor
+	url = git@github.com:jeffreybergier/refAInery-floor.git
+[submodule "refAInery-spec"]
+	path = refAInery-spec
+	url = git@github.com:jeffreybergier/refAInery-spec.git
