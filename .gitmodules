@@ -4,3 +4,9 @@
 [submodule "refAInery-spec"]
 	path = refAInery-spec
 	url = git@github.com:jeffreybergier/refAInery-spec.git
+[submodule "refAInery-mess"]
+	path = refAInery-mess
+	url = git@github.com:jeffreybergier/refAInery-mess.git
+[submodule "refAInery-noc"]
+	path = refAInery-noc
+	url = git@github.com:jeffreybergier/refAInery-noc.git
