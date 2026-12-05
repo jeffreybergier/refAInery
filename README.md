@@ -30,13 +30,13 @@ submodule.
 refAInery/
 ├── refAInery-floor/     submodule: the app (source/, tests/, examples/systemd/)
 ├── refAInery-spec/      submodule: requirements, ./check, generated out/ reports
-├── workspace/           per-request scratch directories created at runtime
-└── workspace-archive/   retired scratch directories
+└── workspace-archive/   retired scratch directories, if any (untracked)
 ```
 
-`workspace/` and `workspace-archive/` are runtime state and stay untracked.
-Coordinator configuration lives in `~/.config/refainery/` and durable state in
-`~/.local/state/refainery/` (override with `REFAINERY_CONFIG_DIR`).
+Managed Pi sessions start in the directory configured as `defaultWorkingDirectory`
+in `host.json`, rather than in per-request scratch directories. Coordinator
+configuration lives in `~/.config/refainery/` (override with `REFAINERY_CONFIG_DIR`)
+and durable state in `~/.local/state/refainery/`.
 
 ## Check traceability
 
