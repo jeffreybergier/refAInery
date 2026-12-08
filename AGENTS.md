@@ -2,6 +2,37 @@
 
 Read the component's `AGENTS.md` before making changes. FLOOR owns managed jobs; NOC is the web/CLI frontend and module hub.
 
+## Working in a worktree
+
+Create a worktree from the umbrella, then seed it:
+
+```
+git worktree add ../refainery-<topic> -b <topic>
+scripts/bootstrap-worktree.sh ../refainery-<topic>
+```
+
+The script resolves each submodule pin from the main checkout, so it works even when the pinned commit is not yet pushed, and installs dependencies. It is idempotent. Plain `git submodule update --init` only succeeds once every pin exists on the remote.
+
+A submodule pin is a bare commit SHA recorded by the umbrella, not a branch and not a directory listing. Two consequences:
+
+- `git submodule update` moves a checkout **to** the recorded pin. It does not fetch newer work, and it will silently discard the commit a directory currently sits on.
+- Recording a new pin is a commit of its own (`git add <submodule>` in the umbrella). Skip it and every fresh worktree quietly tests the older commit while your checkout runs a newer one.
+
+Cross-repo tests need `refAInery-noc` beside `refAInery-floor`, so never bootstrap a lone component checkout when the integration suites matter.
+
+## Testing a change
+
+Run the suites and read the counts, not just the exit status:
+
+```
+cd refAInery-floor && npm test
+cd refAInery-noc && npm test
+```
+
+FLOOR's cross-repo tests need the NOC checkout beside them. With the sibling genuinely absent they skip and warn; with the directory present but empty — an unbootstrapped worktree — they fail, because a run that dropped every one of them would otherwise report success. Treat any nonzero `skipped` count as something to explain before trusting a green run.
+
+Both systemd units hardcode `WorkingDirectory` to the main checkout, so `systemctl --user restart refainery-native` from a worktree restarts the main checkout's code, not yours. It will not validate your change and it interrupts whoever the service belongs to. Verify worktree changes with tests, not by restarting a service.
+
 ## Restarting from a managed Pi job
 
 `REFAINERY_FLOOR=1` marks a managed FLOOR Pi RPC worker and is inherited by its tools. Check it with `test "${REFAINERY_FLOOR:-}" = 1`. It is a runtime hint, not proof of authorization.
