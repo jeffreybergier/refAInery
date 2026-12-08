@@ -43,9 +43,13 @@ and durable state in `~/.local/state/refainery/`.
 From `refAInery-spec/`:
 
 ```sh
-podman build -f Containerfile -t refainery-spec:pilot .
 ./check
 ```
+
+It uses a StrictDoc installed on the host when one is on `PATH`
+(`pipx install strictdoc==0.30.1`), and otherwise falls back to a container you
+build with `podman build -f Containerfile -t refainery-spec:pilot .`. Either
+way it prints which one it used.
 
 `refAInery-spec/components.json` points the `FLOOR` component at
 `../refAInery-floor`. Each repository also runs the same trace check on pull
