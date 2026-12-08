@@ -14,11 +14,17 @@
 //      Every suite's counts are parsed and any skip is a failure.
 //
 // Usage:
-//   scripts/test-all.mjs [--with-host] [--with-browser] [--keep]
+//   scripts/test-all.mjs [--with-host] [--with-browser] [--with-spec] [--keep]
 //
 // --with-host     also run the host Pi suite (needs a pi binary)
 // --with-browser  also run the Chromium session suite (needs chromium)
+// --with-spec     also run requirements traceability (needs podman or docker)
 // --keep          leave .test-env in place instead of wiping it first
+//
+// The default run needs no container runtime. The spec check does: it runs
+// strictdoc in a refainery-spec:pilot image, and strictdoc is not installed on
+// the host. It is still a live CI gate on FLOOR pull requests, so it stays
+// available here even though nothing else in the project uses containers.
 //
 // Suites whose runtime is missing are reported as "not run", never as a pass.
 
@@ -104,10 +110,11 @@ if (argv.includes('--with-browser')) {
     : { name: 'floor  browser', skip: 'no chromium on PATH' });
 }
 
-if (findExecutable('podman', 'docker')) {
-  suites.push({ name: 'spec   check', cwd: 'refAInery-spec', command: './check', args: [], kind: 'tool' });
-} else {
-  suites.push({ name: 'spec   check', skip: 'no podman or docker on PATH' });
+if (argv.includes('--with-spec')) {
+  const engine = findExecutable('podman', 'docker');
+  suites.push(engine
+    ? { name: 'spec   check', cwd: 'refAInery-spec', command: './check', args: [], kind: 'tool' }
+    : { name: 'spec   check', skip: 'no podman or docker on PATH' });
 }
 
 const results = [];

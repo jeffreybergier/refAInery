@@ -25,11 +25,14 @@ Cross-repo tests need `refAInery-noc` beside `refAInery-floor`, so never bootstr
 From the umbrella, one command runs every suite:
 
 ```
-scripts/test-all.mjs              # floor, noc, types, spec
+scripts/test-all.mjs              # floor tests, noc tests, types
 scripts/test-all.mjs --with-host  # adds the host Pi suite
+scripts/test-all.mjs --with-spec  # adds requirements traceability
 ```
 
 It runs each suite against a `.test-env/` directory inside the checkout rather than your real XDG directories, so two checkouts can be tested at the same time, and it fails on any skipped test. Suites whose runtime is missing are reported as "not run", never as a pass.
+
+The default run needs no container runtime. `--with-spec` does: it runs strictdoc in a `refainery-spec:pilot` image, and strictdoc is not installed on the host. Nothing else in the project uses containers, but traceability is still a live CI gate on FLOOR pull requests, so check it locally before opening one.
 
 Per component, and worth running on its own while iterating:
 
