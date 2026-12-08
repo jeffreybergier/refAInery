@@ -1,3 +1,6 @@
 # Runtime scratch created by the coordinator; never tracked.
 workspace/
 workspace-archive/
+
+# Per-checkout test sandbox created by scripts/test-all.mjs.
+.test-env/
