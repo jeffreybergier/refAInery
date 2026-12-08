@@ -4,6 +4,8 @@ Read the component's `AGENTS.md` before making changes. FLOOR owns managed jobs;
 
 ## Working in a worktree
 
+Several agents working on refAInery and its submodules at once each need their
+own checkout, so that one does not move a submodule pin under another.
 Create a worktree from the umbrella, then seed it:
 
 ```
@@ -32,7 +34,7 @@ scripts/test-all.mjs --with-spec  # adds requirements traceability
 
 It runs each suite against a `.test-env/` directory inside the checkout rather than your real XDG directories, so two checkouts can be tested at the same time, and it fails on any skipped test. Suites whose runtime is missing are reported as "not run", never as a pass.
 
-The default run needs no container runtime. `--with-spec` does: it runs strictdoc in a `refainery-spec:pilot` image, and strictdoc is not installed on the host. Nothing else in the project uses containers, but traceability is still a live CI gate on FLOOR pull requests, so check it locally before opening one.
+Nothing here needs a container runtime. `--with-spec` runs StrictDoc from a host install when one is present and falls back to the `refainery-spec:pilot` image otherwise; it prints which one it used. Nothing else in the project uses containers, but traceability is still a live CI gate on FLOOR pull requests, so check it locally before opening one.
 
 Per component, and worth running on its own while iterating:
 
