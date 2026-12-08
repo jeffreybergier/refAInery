@@ -22,7 +22,16 @@ Cross-repo tests need `refAInery-noc` beside `refAInery-floor`, so never bootstr
 
 ## Testing a change
 
-Run the suites and read the counts, not just the exit status:
+From the umbrella, one command runs every suite:
+
+```
+scripts/test-all.mjs              # floor, noc, types, spec
+scripts/test-all.mjs --with-host  # adds the host Pi suite
+```
+
+It runs each suite against a `.test-env/` directory inside the checkout rather than your real XDG directories, so two checkouts can be tested at the same time, and it fails on any skipped test. Suites whose runtime is missing are reported as "not run", never as a pass.
+
+Per component, and worth running on its own while iterating:
 
 ```
 cd refAInery-floor && npm test
