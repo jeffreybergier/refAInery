@@ -10,3 +10,6 @@
 [submodule "refAInery-noc"]
 	path = refAInery-noc
 	url = git@github.com:jeffreybergier/refAInery-noc.git
+[submodule ".agents/skills/agent-skills"]
+	path = .agents/skills/agent-skills
+	url = https://github.com/addyosmani/agent-skills
