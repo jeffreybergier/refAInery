@@ -15,13 +15,13 @@ import { createPatStore } from '../refAInery-noc/source/pats.js';
 
 const user = '@reader:matrix.test', bot = '@linebot:matrix.test', room = '!chat:matrix.test';
 
-test('NOC authenticates; MESS sends exactly one event; trusted bridge receipt advances the status', async t => {
+test('NOC authenticates, streams MESS updates, and sends exactly one event with a trusted receipt', { timeout: 20000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'refainery-send-e2e-'));
   const config = join(dir, 'config');
   await mkdir(config, { mode: 0o700 });
   const moduleKey = 'a'.repeat(64), pat = `rfn_${'e'.repeat(64)}`;
   const sent = [];
-  let statusSent = false, child;
+  let statusSent = false, incoming = false, child;
   const matrix = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.headers.authorization !== 'Bearer fixture') { res.writeHead(401).end('{}'); return; }
@@ -38,6 +38,12 @@ test('NOC authenticates; MESS sends exactly one event; trusted bridge receipt ad
       if (!path.searchParams.has('since')) return write({ next_batch: 'init', rooms: { join: { [room]: { state: { events: [
         { type: 'm.bridge', state_key: 'bridge', sender: bot, content: { protocol: { id: 'line' }, channel: { id: 'fixture' } } },
       ] } } } } });
+      if (incoming) {
+        incoming = false;
+        return write({ next_batch: 'incoming', rooms: { join: { [room]: { timeline: { events: [
+          { type: 'm.room.message', sender: bot, event_id: '$incoming', content: { body: 'private fixture content' } },
+        ] } } } } });
+      }
       if (sent.length && !statusSent) {
         statusSent = true;
         return write({ next_batch: 'receipt', rooms: { join: { [room]: { timeline: { events: [
@@ -86,6 +92,27 @@ test('NOC authenticates; MESS sends exactly one event; trusted bridge receipt ad
     assert.fail(`Timed out waiting for ${path.split('?')[0]}`);
   };
   await retry('/api/mess/conversations', body => body.conversations?.[0]?.sendText === true);
+  for (const listener of [web.local, web.web]) {
+    const url = `http://127.0.0.1:${listener.port}/api/mess/events`;
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { ...headers, Origin: 'https://elsewhere.test' } })).status, 403);
+  }
+  const abort = new AbortController();
+  t.after(() => abort.abort());
+  const stream = await fetch(`${origin}/api/mess/events`, { headers, signal: abort.signal });
+  assert.equal(stream.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.match((await reader.read()).value, /event: changed\ndata: \{\}/);
+  incoming = true;
+  let notification = '';
+  while (!notification.includes(room)) {
+    const frame = await reader.read();
+    assert.equal(frame.done, false);
+    notification += frame.value;
+  }
+  assert.match(notification, /event: changed/);
+  assert.doesNotMatch(notification, /private fixture content/);
+  abort.abort();
   const operationId = `${Date.now()}-${randomUUID()}`;
   const args = { id: room, text: 'fixture\n🙂', provider: 'line', account: 'primary', operationId };
   const send = authorization => fetch(origin + '/api/mess/send', { method: 'POST', headers: {
