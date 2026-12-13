@@ -94,12 +94,12 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
   await retry('/api/mess/conversations', body => body.conversations?.[0]?.sendText === true);
   for (const listener of [web.local, web.web]) {
     const url = `http://127.0.0.1:${listener.port}/api/mess/events`;
-    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { method: 'HEAD' })).status, listener === web.local ? 200 : 401);
     assert.equal((await fetch(url, { headers: { ...headers, Origin: 'https://elsewhere.test' } })).status, 403);
   }
   const abort = new AbortController();
   t.after(() => abort.abort());
-  const stream = await fetch(`${origin}/api/mess/events`, { headers, signal: abort.signal });
+  const stream = await fetch(`${origin}/api/mess/events`, { signal: abort.signal });
   assert.equal(stream.headers.get('content-type'), 'text/event-stream; charset=utf-8');
   const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
   assert.match((await reader.read()).value, /event: changed\ndata: \{\}/);
@@ -115,12 +115,12 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
   abort.abort();
   const operationId = `${Date.now()}-${randomUUID()}`;
   const args = { id: room, text: 'fixture\n🙂', provider: 'line', account: 'primary', operationId };
-  const send = authorization => fetch(origin + '/api/mess/send', { method: 'POST', headers: {
-    ...authorization, Origin: origin, 'Content-Type': 'application/json', 'X-RefAInery-Request': 'mess-send',
+  const send = base => fetch(base + '/api/mess/send', { method: 'POST', headers: {
+    Origin: base, 'Content-Type': 'application/json', 'X-RefAInery-Request': 'mess-send',
   }, body: JSON.stringify(args) });
-  assert.equal((await send({})).status, 401);
-  assert.equal((await (await send(headers)).json()).status, 'matrix-accepted');
-  assert.equal((await send(headers)).status, 200);
+  assert.equal((await send(`http://127.0.0.1:${web.web.port}`)).status, 401);
+  assert.equal((await (await send(origin)).json()).status, 'matrix-accepted');
+  assert.equal((await send(origin)).status, 200);
   await retry(`/api/mess/send-status?${new URLSearchParams({ operationId })}`, body => body.status === 'provider-accepted');
   assert.deepEqual(sent, [{ path: `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${operationId}`,
     body: { msgtype: 'm.text', body: args.text } }]);
