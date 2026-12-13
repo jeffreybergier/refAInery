@@ -28,6 +28,20 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
     const path = new URL(req.url, 'http://127.0.0.1');
     const write = value => res.end(JSON.stringify(value));
     if (path.pathname.endsWith('/account/whoami')) return write({ user_id: user });
+    const media = { type: 'm.sticker', event_id: '$sticker', origin_server_ts: 100, sender: bot,
+      content: { body: 'fixture.png', url: 'mxc://matrix.test/fixture' } };
+    const root = { type: 'm.room.message', event_id: '$root', origin_server_ts: 101, sender: bot,
+      content: { msgtype: 'm.text', body: 'root' } };
+    const childEvent = { ...root, event_id: '$thread', origin_server_ts: 102,
+      content: { ...root.content, 'm.relates_to': { rel_type: 'm.thread', event_id: '$root' } } };
+    if (path.pathname.endsWith('/messages')) return write({ chunk: [childEvent, root, media] });
+    if (path.pathname.endsWith('/event/%24sticker')) return write(media);
+    if (path.pathname.endsWith('/event/%24root')) return write(root);
+    if (path.pathname.endsWith('/relations/%24root/m.thread')) return write({ chunk: [childEvent] });
+    if (path.pathname === '/_matrix/client/v1/media/download/matrix.test/fixture') {
+      res.setHeader('Content-Type', 'image/png');
+      return res.end('fixture image bytes');
+    }
     if (req.method === 'PUT') {
       const chunks = [];
       for await (const part of req) chunks.push(part);
@@ -92,6 +106,22 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
     assert.fail(`Timed out waiting for ${path.split('?')[0]}`);
   };
   await retry('/api/mess/conversations', body => body.conversations?.[0]?.sendText === true);
+  // @relation(RF-SYST-MATRIX-001, RF-SYST-MATRIX-002, scope=range_start, role=Test)
+  const remote = `http://127.0.0.1:${web.web.port}`;
+  const query = (params = {}) => new URLSearchParams({ id: room, ...params });
+  const read = async (route, params) => (await fetch(`${origin}/api/mess/${route}?${query(params)}`)).json();
+  const history = await read('history');
+  assert.deepEqual(history.messages.map(x => x.id), ['$sticker', '$root', '$thread']);
+  assert.deepEqual(history.messages[0].media, { kind: 'sticker', name: 'fixture.png', available: true });
+  assert.equal(history.messages[2].threadRoot, '$root');
+  const mediaPath = `/api/mess/media?${query({ event: '$sticker' })}`;
+  assert.equal((await fetch(remote + mediaPath)).status, 401);
+  const mediaResponse = await fetch(remote + mediaPath, { headers });
+  assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
+  assert.equal(await mediaResponse.text(), 'fixture image bytes');
+  assert.equal((await read('event', { event: '$root' })).text, 'root');
+  assert.deepEqual((await read('relations', { event: '$root', kind: 'thread' })).items.map(x => x.id), ['$thread']);
+  // @relation(RF-SYST-MATRIX-001, RF-SYST-MATRIX-002, scope=range_end)
   for (const listener of [web.local, web.web]) {
     const url = `http://127.0.0.1:${listener.port}/api/mess/events`;
     assert.equal((await fetch(url, { method: 'HEAD' })).status, listener === web.local ? 200 : 401);

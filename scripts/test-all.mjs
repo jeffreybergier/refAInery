@@ -95,6 +95,8 @@ const suites = [
   { name: 'floor  tests', cwd: 'refAInery-floor', command: 'npm', args: ['test'], kind: 'test' },
   { name: 'floor  types', cwd: 'refAInery-floor', command: 'npm', args: ['run', 'check'], kind: 'tool' },
   { name: 'noc    tests', cwd: 'refAInery-noc', command: 'npm', args: ['test'], kind: 'test' },
+  { name: 'mess   tests', cwd: 'refAInery-mess', command: 'npm', args: ['test'], kind: 'test' },
+  { name: 'mess   integration', cwd: '.', command: 'node', args: ['--test', 'scripts/test-mess-send.mjs'], kind: 'test' },
 ];
 
 if (argv.includes('--with-host')) {
