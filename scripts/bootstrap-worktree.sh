@@ -131,7 +131,7 @@ git config -f .gitmodules --get-regexp '^submodule\.[^.]*\.path$' |
         init_submodule "$name" "$path" || exit 1
     done
 
-for component in refAInery-floor refAInery-noc; do
+for component in refAInery-floor refAInery-noc refAInery-mess; do
     needs_install "$component" || continue
     if [ -d "$component/node_modules" ]; then
         echo "bootstrap: $component already has node_modules"
