@@ -15,13 +15,13 @@ import { createPatStore } from '../refAInery-noc/source/pats.js';
 
 const user = '@reader:matrix.test', bot = '@linebot:matrix.test', room = '!chat:matrix.test';
 
-test('NOC authenticates, streams MESS updates, and sends exactly one event with a trusted receipt', { timeout: 20000 }, async t => {
+test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and sends exactly one event', { timeout: 20000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'refainery-send-e2e-'));
   const config = join(dir, 'config');
   await mkdir(config, { mode: 0o700 });
   const moduleKey = 'a'.repeat(64), pat = `rfn_${'e'.repeat(64)}`;
   const sent = [];
-  let statusSent = false, incoming = false, child;
+  let joined = false, announced = false, incoming = false, child;
   const matrix = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.headers.authorization !== 'Bearer fixture') { res.writeHead(401).end('{}'); return; }
@@ -48,21 +48,20 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
       sent.push({ path: path.pathname, body: JSON.parse(Buffer.concat(chunks).toString()) });
       return write({ event_id: '$fixture-message' });
     }
+    if (req.method === 'POST' && decodeURIComponent(path.pathname) === `/_matrix/client/v3/join/${room}`) {
+      joined = true;
+      return write({ room_id: room });
+    }
     if (path.pathname.endsWith('/sync')) {
-      if (!path.searchParams.has('since')) return write({ next_batch: 'init', rooms: { join: { [room]: { state: { events: [
-        { type: 'm.bridge', state_key: 'bridge', sender: bot, content: { protocol: { id: 'line' }, channel: { id: 'fixture' } } },
-      ] } } } } });
+      if (!path.searchParams.has('since')) return write({ next_batch: 'init', rooms: { invite: { [room]: {} } } });
+      if (joined && !announced) {
+        announced = true;
+        return write({ next_batch: 'joined', rooms: { join: { [room]: {} } } });
+      }
       if (incoming) {
         incoming = false;
         return write({ next_batch: 'incoming', rooms: { join: { [room]: { timeline: { events: [
           { type: 'm.room.message', sender: bot, event_id: '$incoming', content: { body: 'private fixture content' } },
-        ] } } } } });
-      }
-      if (sent.length && !statusSent) {
-        statusSent = true;
-        return write({ next_batch: 'receipt', rooms: { join: { [room]: { timeline: { events: [
-          { type: 'com.beeper.message_send_status', sender: bot, content: { status: 'SUCCESS',
-            'm.relates_to': { rel_type: 'm.reference', event_id: '$fixture-message' } } },
         ] } } } } });
       }
       return write({ next_batch: 'idle' });
@@ -86,8 +85,7 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
   });
   const values = {
     'module.key': moduleKey, 'matrix.token': 'fixture', 'matrix.json': JSON.stringify({
-      base: `http://127.0.0.1:${matrix.address().port}`, sendUser: user,
-      sources: [{ provider: 'line', account: 'primary', sender: bot, protocol: 'line', sendText: true }],
+      base: `http://127.0.0.1:${matrix.address().port}`, sendUser: user, sendText: true,
     }),
   };
   await Promise.all(Object.entries(values).map(([file, content]) => writeFile(join(config, file), content, { mode: 0o600 })));
@@ -105,7 +103,7 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
     }
     assert.fail(`Timed out waiting for ${path.split('?')[0]}`);
   };
-  await retry('/api/mess/conversations', body => body.conversations?.[0]?.sendText === true);
+  await retry('/api/mess/conversations', body => body.conversations?.[0]?.provider === 'matrix' && body.conversations[0].sendText === true);
   // @relation(RF-SYST-MATRIX-001, RF-SYST-MATRIX-002, scope=range_start, role=Test)
   const remote = `http://127.0.0.1:${web.web.port}`;
   const query = (params = {}) => new URLSearchParams({ id: room, ...params });
@@ -144,14 +142,14 @@ test('NOC authenticates, streams MESS updates, and sends exactly one event with 
   assert.doesNotMatch(notification, /private fixture content/);
   abort.abort();
   const operationId = `${Date.now()}-${randomUUID()}`;
-  const args = { id: room, text: 'fixture\n🙂', provider: 'line', account: 'primary', operationId };
+  const args = { id: room, text: 'fixture\n🙂', provider: 'matrix', account: 'primary', operationId };
   const send = base => fetch(base + '/api/mess/send', { method: 'POST', headers: {
     Origin: base, 'Content-Type': 'application/json', 'X-RefAInery-Request': 'mess-send',
   }, body: JSON.stringify(args) });
   assert.equal((await send(`http://127.0.0.1:${web.web.port}`)).status, 401);
   assert.equal((await (await send(origin)).json()).status, 'matrix-accepted');
   assert.equal((await send(origin)).status, 200);
-  await retry(`/api/mess/send-status?${new URLSearchParams({ operationId })}`, body => body.status === 'provider-accepted');
+  await retry(`/api/mess/send-status?${new URLSearchParams({ operationId })}`, body => body.status === 'matrix-accepted');
   assert.deepEqual(sent, [{ path: `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${operationId}`,
     body: { msgtype: 'm.text', body: args.text } }]);
 });
