@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -83,7 +83,13 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
     matrix.closeAllConnections(); await new Promise(resolve => matrix.close(resolve));
     await rm(dir, { recursive: true, force: true });
   });
+  const mailBin = join(dir, 'fixture-himalaya.mjs');
+  const mailConfig = join(dir, 'fixture-himalaya.toml');
+  const mailLog = join(dir, 'fixture-himalaya.log');
+  await writeFile(mailBin, await readFile(new URL('../refAInery-mess/tests/fixtures/himalaya-mail.mjs', import.meta.url)), { mode: 0o700 });
+  await writeFile(mailConfig, mailLog, { mode: 0o600 });
   const values = {
+    'mail.json': JSON.stringify({ executable: mailBin, config: mailConfig }),
     'module.key': moduleKey, 'matrix.token': 'fixture', 'matrix.json': JSON.stringify({
       base: `http://127.0.0.1:${matrix.address().port}`, sendUser: user, sendText: true,
     }),
@@ -152,4 +158,44 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
   await retry(`/api/mess/send-status?${new URLSearchParams({ operationId })}`, body => body.status === 'matrix-accepted');
   assert.deepEqual(sent, [{ path: `/_matrix/client/v3/rooms/${encodeURIComponent(room)}/send/m.room.message/${operationId}`,
     body: { msgtype: 'm.text', body: args.text } }]);
+  // @relation(RF-SW-MAIL-001, RF-SW-MAIL-002, scope=range_start, role=Test)
+  const mailURL = `${origin}/api/mess/mail`;
+  const get = async (action, input = {}) => {
+    const res = await fetch(`${mailURL}/${action}?${new URLSearchParams(input)}`);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const post = async (action, input) => {
+    const res = await fetch(mailURL, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json',
+      'X-refAInery-request': 'mess-mail' }, body: JSON.stringify({ action, ...input }) });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  assert.deepEqual((await get('accounts')).accounts.map(x => x.name), ['first', 'second']);
+  const account = 'second', mailbox = 'second/inbox', id = '17';
+  assert.equal((await get('mailboxes', { account })).mailboxes[0].id, mailbox);
+  assert.equal((await get('list', { account, mailbox })).messages[0].id, id);
+  assert.equal((await get('read', { account, mailbox, id })).text, 'Body for second');
+  assert.equal((await get('thread', { account, id })).messages[0].mailbox, mailbox);
+  const reply = { mailbox, id };
+  const form = { account, to: 'alice@example.test', cc: 'copy@example.test', bcc: 'blind@example.test', subject: 'Fixture', body: 'こんにちは 👋' };
+  assert.equal((await post('draft', { account, reply })).subject, 'Re: Fixture email');
+  for (const input of [form, { ...form, reply }]) {
+    const { token, preview } = await post('review', input);
+    assert.equal(preview.bcc[0].email, form.bcc);
+    assert.equal((await post('queue', { token })).status, 'queued');
+    assert.equal((await post('queue', { token })).status, 'queued');
+  }
+  const writes = (await readFile(mailLog, 'utf8')).trim().split('\n').map(JSON.parse);
+  assert.equal(writes.length, 2);
+  for (const write of writes) {
+    assert.equal(write.account, account);
+    assert.equal(write.save, 'second/sent');
+    for (const key of ['to', 'cc', 'bcc', 'body']) assert.equal(write[key], form[key]);
+  }
+  assert.equal(writes[0].subcommand, 'compose');
+  assert.equal(writes[1].subcommand, 'reply');
+  assert.equal(writes[1].mailbox, mailbox);
+  assert.equal(writes[1].id, id);
+  // @relation(RF-SW-MAIL-001, RF-SW-MAIL-002, scope=range_end)
 });
