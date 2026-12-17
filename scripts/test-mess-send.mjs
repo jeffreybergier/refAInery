@@ -198,4 +198,18 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
   assert.equal(writes[1].mailbox, mailbox);
   assert.equal(writes[1].id, id);
   // @relation(RF-SW-MAIL-001, RF-SW-MAIL-002, scope=range_end)
+
+  const target = { account, mailbox, id };
+  const search = await get('search', { account, mailbox, field: 'body', query: 'indexed' });
+  assert.equal(search.messages[0].id, id);
+  assert.equal(search.coverage.bodiless, 1);
+  assert.match((await get('content', { ...target, format: 'html' })).html, /Body for second/);
+  const download = part => fetch(`${mailURL}/attachment?${new URLSearchParams({ ...target, part })}`);
+  const attachment = await download('2');
+  assert.equal(attachment.status, 200);
+  assert.match(attachment.headers.get('content-disposition'), /^attachment;/);
+  assert.deepEqual([...new Uint8Array(await attachment.arrayBuffer())], [0, 1, 2]);
+  assert.equal((await download('3')).status, 413);
+  assert.equal((await post('flag', { ...target, flag: 'seen', value: true })).status, 'queued');
+  assert.equal((await post('move', { ...target, role: 'trash' })).status, 'queued');
 });
