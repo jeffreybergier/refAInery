@@ -31,7 +31,8 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
     const media = { type: 'm.sticker', event_id: '$sticker', origin_server_ts: 100, sender: bot,
       content: { body: 'fixture.png', url: 'mxc://matrix.test/fixture' } };
     const root = { type: 'm.room.message', event_id: '$root', origin_server_ts: 101, sender: bot,
-      content: { msgtype: 'm.text', body: 'root' } };
+      content: { msgtype: 'm.text', body: 'root :bear:', format: 'org.matrix.custom.html',
+        formatted_body: 'root <img data-mx-emoticon src="mxc://matrix.test/fixture" alt=":bear:" />' } };
     const childEvent = { ...root, event_id: '$thread', origin_server_ts: 102,
       content: { ...root.content, 'm.relates_to': { rel_type: 'm.thread', event_id: '$root' } } };
     if (path.pathname.endsWith('/messages')) return write({ chunk: [childEvent, root, media] });
@@ -123,7 +124,14 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
   const mediaResponse = await fetch(remote + mediaPath, { headers });
   assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
   assert.equal(await mediaResponse.text(), 'fixture image bytes');
-  assert.equal((await read('event', { event: '$root' })).text, 'root');
+  const root = await read('event', { event: '$root' });
+  assert.equal(root.text, 'root :bear:');
+  assert.deepEqual(root.parts, [{ text: 'root ' }, { emoji: ':bear:', available: true }]);
+  const inlinePath = `/api/mess/media?${query({ event: '$root', part: '1' })}`;
+  assert.equal((await fetch(remote + inlinePath)).status, 401);
+  const inlineResponse = await fetch(remote + inlinePath, { headers });
+  assert.equal(inlineResponse.headers.get('content-type'), 'image/png');
+  assert.equal(await inlineResponse.text(), 'fixture image bytes');
   assert.deepEqual((await read('relations', { event: '$root', kind: 'thread' })).items.map(x => x.id), ['$thread']);
   // @relation(RF-SYST-MATRIX-001, RF-SYST-MATRIX-002, scope=range_end)
   for (const listener of [web.local, web.web]) {
