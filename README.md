@@ -6,12 +6,15 @@ sessions. Node owns the durable SQLite queue and workflow receipts; the
 installed `pi --mode rpc` process handles model and tool execution for each
 agent.
 
-This repository holds only the layout: the two components are Git submodules,
-each developed and released in its own repository.
+FLOOR, NOC, MESS, the requirements and the Foundry SDL2 client live in Git
+submodules, each developed and released in its own repository.
 
 | Path | Component | Repository |
 | --- | --- | --- |
 | `refAInery-floor/` | `FLOOR` — the factory floor: the running app checkout | [jeffreybergier/refAInery-floor](https://github.com/jeffreybergier/refAInery-floor) |
+| `refAInery-noc/` | NOC — client endpoint, legacy web UI and module hub | [jeffreybergier/refAInery-noc](https://github.com/jeffreybergier/refAInery-noc) |
+| `refAInery-mess/` | MESS — messages and mail | [jeffreybergier/refAInery-mess](https://github.com/jeffreybergier/refAInery-mess) |
+| `refAInery-helm/` | Helm — the Foundry SDL2 client preview (iOS and WASM) | [jeffreybergier/refAInery-helm](https://github.com/jeffreybergier/refAInery-helm) |
 | `refAInery-spec/` | The StrictDoc specification, requirements and traceability tooling | [jeffreybergier/refAInery-spec](https://github.com/jeffreybergier/refAInery-spec) |
 
 ## Clone
@@ -20,15 +23,19 @@ each developed and released in its own repository.
 git clone --recurse-submodules git@github.com:jeffreybergier/refAInery.git
 ```
 
-An existing clone: `git submodule update --init --recursive`. Each submodule
-keeps its own branch and remotes; advance a pointer here only after pushing that
-submodule.
+An existing clone: `git submodule update --init --recursive`. For local worktree
+pins that haven't been pushed, use `scripts/bootstrap-worktree.sh` as described
+in [AGENTS.md](AGENTS.md). Each submodule keeps its own branch and remotes;
+advance a pointer here only after pushing that submodule.
 
 ## Layout
 
 ```
 refAInery/
 ├── refAInery-floor/     submodule: the app (source/, tests/, examples/systemd/)
+├── refAInery-noc/       submodule: web/API and module hub
+├── refAInery-mess/      submodule: chats and mail
+├── refAInery-helm/      submodule: Foundry SDL2 client (source/, scripts/, docs/)
 ├── refAInery-spec/      submodule: requirements, ./check, generated out/ reports
 └── workspace-archive/   retired scratch directories, if any (untracked)
 ```
