@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,8 +17,8 @@ const user = '@reader:matrix.test', bot = '@linebot:matrix.test', room = '!chat:
 
 test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and sends exactly one event', { timeout: 20000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'refainery-send-e2e-'));
-  const config = join(dir, 'config');
-  await mkdir(config, { mode: 0o700 });
+  const config = join(dir, 'config'), runtime = join(dir, 'runtime');
+  await Promise.all([config, runtime].map(path => mkdir(path, { mode: 0o700 })));
   const moduleKey = 'a'.repeat(64), pat = `rfn_${'e'.repeat(64)}`;
   const sent = [];
   let joined = false, announced = false, incoming = false, child;
@@ -98,7 +98,7 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
   await Promise.all(Object.entries(values).map(([file, content]) => writeFile(join(config, file), content, { mode: 0o600 })));
   child = spawn(process.execPath, [fileURLToPath(new URL('../refAInery-mess/source/main.mjs', import.meta.url))], { env: {
     ...process.env, REFAINERY_MESS_CONFIG_DIR: config, REFAINERY_MESS_STATE_DIR: join(dir, 'state'),
-    REFAINERY_NOC_MODULE_PORT: String(hub.port),
+    REFAINERY_NOC_MODULE_PORT: String(hub.port), RUNTIME_DIRECTORY: runtime,
   }, stdio: ['ignore', 'ignore', 'inherit'] });
   const origin = `http://127.0.0.1:${web.local.port}`;
   const headers = { Authorization: `Bearer ${pat}` };
@@ -188,11 +188,19 @@ test('NOC authenticates, auto-joins a plain Matrix room, streams updates, and se
   const reply = { mailbox, id };
   const form = { account, to: 'alice@example.test', cc: 'copy@example.test', bcc: 'blind@example.test', subject: 'Fixture', body: 'こんにちは 👋' };
   assert.equal((await post('draft', { account, reply })).subject, 'Re: Fixture email');
-  for (const input of [form, { ...form, reply }]) {
+  const attachmentName = 'outbound-fixture.txt', attachmentBody = 'outbound fixture bytes';
+  for (const input of [{ ...form, attachments: [{ name: attachmentName, data: Buffer.from(attachmentBody).toString('base64') }] },
+    { ...form, reply }]) {
     const { token, preview } = await post('review', input);
     assert.equal(preview.bcc[0].email, form.bcc);
+    if (input.attachments) {
+      const staged = await readdir(runtime);
+      assert.equal(staged.length, 1);
+      assert.equal(await readFile(join(runtime, staged[0], attachmentName), 'utf8'), attachmentBody);
+    }
     assert.equal((await post('queue', { token })).status, 'queued');
     assert.equal((await post('queue', { token })).status, 'queued');
+    assert.deepEqual(await readdir(runtime), []);
   }
   const writes = (await readFile(mailLog, 'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(writes.length, 2);
