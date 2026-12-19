@@ -10,3 +10,6 @@
 [submodule "refAInery-noc"]
 	path = refAInery-noc
 	url = git@github.com:jeffreybergier/refAInery-noc.git
+[submodule "refAInery-helm"]
+	path = refAInery-helm
+	url = git@github.com:jeffreybergier/refAInery-helm.git
